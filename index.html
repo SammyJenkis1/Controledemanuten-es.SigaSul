@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Siga Sul Pro</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+</head>
+
+<body class="bg-gray-100 text-gray-800 font-sans">
+
+<!-- LOGIN -->
+<div id="loginScreen" class="flex items-center justify-center h-screen bg-gradient-to-br from-blue-500 to-orange-400">
+  <div class="bg-white p-10 rounded-3xl shadow-2xl w-96">
+    <h2 class="text-3xl font-bold mb-6 text-center text-blue-600">Siga Sul</h2>
+    <input id="user" placeholder="Usuário" class="w-full p-3 mb-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+    <input id="pass" type="password" placeholder="Senha" class="w-full p-3 mb-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-400">
+    <button onclick="login()" class="w-full bg-orange-500 text-white p-3 rounded-lg font-bold hover:bg-orange-600 transition">Entrar</button>
+  </div>
+</div>
+
+<div id="app" class="hidden flex h-screen">
+
+<!-- MENU -->
+<div class="w-64 bg-white shadow-xl p-6 flex flex-col">
+  <h1 class="text-2xl font-bold text-orange-500 mb-10">Siga Sul</h1>
+  <div class="space-y-4 text-sm font-medium">
+    <button onclick="show('dashboard')" class="hover:text-orange-500 transition">📊 Dashboard</button>
+    <button onclick="show('cadastro')" class="hover:text-orange-500 transition">➕ Nova</button>
+    <button onclick="show('lista')" class="hover:text-orange-500 transition">📋 Lista</button>
+    <button onclick="show('mapa')" class="hover:text-orange-500 transition">🗺️ Mapa</button>
+  </div>
+</div>
+
+<div class="flex-1 p-8 overflow-auto">
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+<h1 class="text-3xl mb-6 font-bold">Dashboard</h1>
+<div class="grid grid-cols-4 gap-6 mb-6">
+  <div class="bg-orange-500 text-white p-6 rounded-2xl shadow-lg">Pendentes<br><span id="pend" class="text-3xl font-bold"></span></div>
+  <div class="bg-blue-500 text-white p-6 rounded-2xl shadow-lg">Agendados<br><span id="ag" class="text-3xl font-bold"></span></div>
+  <div class="bg-green-500 text-white p-6 rounded-2xl shadow-lg">Finalizados<br><span id="fin" class="text-3xl font-bold"></span></div>
+  <div class="bg-gray-800 text-white p-6 rounded-2xl shadow-lg">Total<br><span id="total" class="text-3xl font-bold"></span></div>
+</div>
+</div>
+
+<!-- CADASTRO -->
+<div id="cadastro" class="hidden">
+<h1 class="text-2xl mb-6 font-bold">Nova Manutenção</h1>
+<div class="bg-white p-8 rounded-2xl shadow-lg grid grid-cols-2 gap-6">
+<input id="cliente" placeholder="Cliente" class="p-3 border rounded-lg focus:ring-2 focus:ring-blue-300">
+<input id="cidade" placeholder="Cidade" class="p-3 border rounded-lg focus:ring-2 focus:ring-blue-300">
+<input id="veiculo" placeholder="Veículo" class="p-3 border rounded-lg">
+<input id="tecnico" placeholder="Técnico" class="p-3 border rounded-lg">
+<input id="trello" placeholder="Card Trello" class="p-3 border rounded-lg">
+<input id="equipamento" placeholder="Equipamento" class="p-3 border rounded-lg">
+<select id="status" class="p-3 border rounded-lg">
+<option value="Pendente">Pendente</option>
+<option value="Agendado">Agendado</option>
+<option value="Finalizado">Finalizado</option>
+</select>
+<input id="data" type="date" class="p-3 border rounded-lg col-span-2">
+<button onclick="add()" class="col-span-2 bg-blue-600 text-white p-3 rounded-lg font-bold hover:bg-blue-700 transition">Salvar Manutenção</button>
+</div>
+</div>
+
+<!-- LISTA -->
+<div id="lista" class="hidden grid grid-cols-3 gap-6"></div>
+
+<!-- MAPA -->
+<div id="mapa" class="hidden">
+<h1 class="text-2xl font-bold mb-4">Mapa</h1>
+<div id="map" class="w-full h-[80vh] rounded-2xl shadow-lg"></div>
+</div>
+
+</div>
+</div>
+
+<script>
+let dados = JSON.parse(localStorage.getItem('dados')) || [];
+let map;
+let markers=[];
+
+function login(){
+if(user.value==='admin' && pass.value==='1234'){
+loginScreen.style.display='none';
+app.classList.remove('hidden');
+render();
+setTimeout(initMap,500);
+}
+}
+
+function show(sec){
+['dashboard','cadastro','lista','mapa'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+document.getElementById(sec).classList.remove('hidden');
+if(sec==='mapa') setTimeout(()=>map.invalidateSize(),300);
+}
+
+function formatDate(date){
+if(!date) return '-';
+return new Date(date).toLocaleDateString('pt-BR');
+}
+
+function getColor(status){
+if(status==='Pendente') return 'orange';
+if(status==='Agendado') return 'blue';
+if(status==='Finalizado') return 'green';
+return 'gray';
+}
+
+function add(){
+let obj={
+cliente:cliente.value,
+cidade:cidade.value,
+veiculo:veiculo.value,
+tecnico:tecnico.value,
+trello:trello.value,
+equipamento:equipamento.value,
+status:document.getElementById('status').value,
+data:data.value
+};
+
+dados.push(obj);
+localStorage.setItem('dados',JSON.stringify(dados));
+render();
+updateMap();
+}
+
+function render(){
+let pend=0,ag=0,fin=0;
+lista.innerHTML='';
+
+dados.forEach((d,i)=>{
+if(d.status==='Pendente') pend++;
+if(d.status==='Agendado') ag++;
+if(d.status==='Finalizado') fin++;
+
+let cor = d.status==='Pendente'?'bg-orange-200':d.status==='Agendado'?'bg-blue-200':'bg-green-200';
+
+lista.innerHTML += `<div class="p-5 rounded-2xl shadow-md ${cor} hover:scale-[1.02] transition">
+<b class="text-lg">${d.cliente}</b>
+<div class="text-sm text-gray-600">${d.cidade}</div>
+<div class="mt-2">📅 ${formatDate(d.data)}</div>
+<div class="flex gap-2 mt-3">
+${d.status!=='Finalizado'?`<button onclick="finalizar(${i})" class="bg-white px-3 py-1 rounded shadow">Finalizar</button>`:''}
+${d.status==='Finalizado'?`<button onclick="remover(${i})" class="bg-red-500 text-white px-3 py-1 rounded">Excluir</button>`:''}
+</div>
+</div>`;
+});
+
+document.getElementById('pend').innerText=pend;
+document.getElementById('ag').innerText=ag;
+document.getElementById('fin').innerText=fin;
+document.getElementById('total').innerText=dados.length;
+}
+
+function finalizar(i){
+dados[i].status='Finalizado';
+localStorage.setItem('dados',JSON.stringify(dados));
+render();
+updateMap();
+}
+
+function remover(i){
+dados.splice(i,1);
+localStorage.setItem('dados',JSON.stringify(dados));
+render();
+updateMap();
+}
+
+function initMap(){
+map=L.map('map').setView([-27.2,-51.5],7);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+updateMap();
+}
+
+function updateMap(){
+if(!map) return;
+markers.forEach(m=>map.removeLayer(m));
+markers=[];
+
+dados.forEach(d=>{
+fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${d.cidade}`)
+.then(r=>r.json())
+.then(loc=>{
+if(loc[0]){
+let color = getColor(d.status);
+let m=L.circleMarker([loc[0].lat,loc[0].lon],{
+color: color,
+fillColor: color,
+fillOpacity: 0.8,
+radius: 8
+}).addTo(map)
+.bindPopup(`<b>${d.cliente}</b><br>${d.status}<br>${formatDate(d.data)}`);
+markers.push(m);
+}
+});
+});
+}
+</script>
+
+</body>
+</html>
